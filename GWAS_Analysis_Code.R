@@ -531,12 +531,6 @@ check_output("GWAS_Results_Summary.docx")
 # Display the saved figure in interactive sessions after the exports are complete.
 # In a notebook, use options(gwas.show.plot = TRUE) to force the figure preview.
 
-expected_outputs <- c("AD_Manhattan_Annotated.png", "Top10_SNPs_with_Genes.docx",
-                      "GWAS_Results_Summary.docx", "Significant_Variants.tsv")
-stopifnot(all(file.exists(out(expected_outputs))))
-cat("\nAnalysis complete. Outputs saved to:", output_dir, "\n")
-cat(paste(expected_outputs, collapse = "\n"), "\n")
-
 if (isTRUE(show_plot)) {
   tryCatch({
     grid::grid.newpage()
@@ -545,3 +539,10 @@ if (isTRUE(show_plot)) {
     message("Figure saved, but plot preview failed: ", conditionMessage(e))
   })
 }
+
+expected_outputs <- c("AD_Manhattan_Annotated.png", "Top10_SNPs_with_Genes.docx",
+                      "GWAS_Results_Summary.docx", "Significant_Variants.tsv")
+stopifnot(all(file.exists(out(expected_outputs))))
+cat("\nAnalysis complete. Outputs saved to:", output_dir, "\n")
+cat(paste(expected_outputs, collapse = "\n"), "\n")
+
