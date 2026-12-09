@@ -44,7 +44,6 @@ check_output <- function(filename) {
   invisible(path)
 }
 options(timeout = max(3600, getOption("timeout")))
-make_qq_plot <- FALSE  # Set TRUE to save the QQ plot as well.
 
 # Download to a temporary file so an incomplete download is not reused.
 download_to <- function(url, dest) {
@@ -324,32 +323,6 @@ median_chisq <- mean(qchisq(-observed[middle] * log(10), df = 1,
                             lower.tail = FALSE, log.p = TRUE))
 lambda <- median_chisq / qchisq(0.5, df = 1)
 cat("Genomic inflation factor:", round(lambda, 2), "\n")
-
-# The QQ plot is optional; the report only uses lambda GC.
-if (make_qq_plot) {
-  ranks <- sort(unique(c(seq_len(min(10000L, n)),
-                         round(exp(seq(0, log(n), length.out = 50000L))),
-                         round(seq(1, n, length.out = 100000L)))))
-  ranks <- ranks[ranks >= 1 & ranks <= n]
-  expected_qq <- -log10((ranks - 0.5) / n)
-  observed_qq <- observed[ranks]
-  
-  qq_cap <- 80
-  png(out("AD_QQ_Plot.png"), width = 1800, height = 1800,
-      res = 300, bg = "white")
-  par(mar = c(5, 5, 4, 2))
-  plot(expected_qq, observed_qq, pch = 16, cex = 0.3, col = "steelblue4",
-       ylim = c(0, qq_cap), xlim = c(0, 8), xaxs = "i", yaxs = "i", las = 1,
-       xlab = expression(Expected~~-log[10](italic(P))),
-       ylab = expression(Observed~~-log[10](italic(P))),
-       main = "Alzheimer's disease GWAS QQ plot")
-  abline(0, 1, col = "firebrick3", lty = 2, lwd = 2)
-  legend("topleft", legend = bquote(lambda[GC] == .(sprintf("%.2f", lambda))),
-         bty = "n", cex = 1)
-  mtext(paste0("Display restricted to observed -log10(P) <= ", qq_cap),
-        side = 3, line = 0.2, cex = 0.7)
-  dev.off()
-}
 
 # 7. Reactome pathway annotation
 cat("Section 7: Reactome pathway annotation\n")
