@@ -15,7 +15,7 @@ if (length(missing)) {
 library(data.table)
 library(flextable)
 
- Read the GWAS data from the course directory.
+#Read the GWAS data from the course directory.
 input_file <- path.expand(getOption(
   "gwas.input_file",
   "~/P00_Final_Project_Data/GCST90027158_buildGRCh38.tsv.gz"
