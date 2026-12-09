@@ -141,6 +141,16 @@ This analysis uses published GWAS summary statistics rather than individual-leve
 
 Positional gene annotation identifies candidate genes but does not establish causality. Similarly, Reactome pathway membership provides biological context rather than evidence of statistically significant pathway enrichment.
 
+
+## Generative AI Usage
+
+ChatGPT was used to support the development of this project, including methodological guidance, R package selection, code development, troubleshooting and interpretation of GWAS results.
+
+A retrospective discussion covering the analytical methodology is available in the following document:
+
+- [AI Chat History (PDF)](AI_Chat_History.pdf)
+
+
 ## References
 
 1. Bellenguez, C., et al. (2022). New insights into the genetic etiology of Alzheimer's disease and related dementias. Nature Genetics, 54, 412–436. https://doi.org/10.1038/s41588-022-01024-z
