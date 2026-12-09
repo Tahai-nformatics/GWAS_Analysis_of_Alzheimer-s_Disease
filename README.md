@@ -65,40 +65,11 @@ Install the required packages before running the analysis:
 ```r
 install.packages(
   c("data.table", "R.utils", "flextable",
-    "officer", "msigdbr"),
+    "officer", "msigdbr", "png"),
   repos = "https://cloud.r-project.org"
 )
 ```
 
-## How to Run the Analysis
-
-The script is designed to run sequentially from start to finish on CoCalc.
-
-### Step 1: Input Data
-
-The GWAS summary statistics must be located in the designated course data directory:
-
-```
-~/P00_Final_Project_Data/GCST90027158_buildGRCh38.tsv.gz
-```
-
-The R script reads the input data directly from this directory.
-
-### Step 2: Run the R Script
-
-From the repository directory, execute the following command in R:
-
-```r
-source("analysis.R")
-```
-
-Alternatively, run the script from the CoCalc terminal:
-
-```bash
-Rscript analysis.R
-```
-
-An internet connection is required if the gene annotation reference and Reactome gene sets are not already available.
 
 ## Analysis Pipeline
 
