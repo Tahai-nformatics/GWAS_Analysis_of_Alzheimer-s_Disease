@@ -11,9 +11,10 @@ The original hypothesis was that the strongest genetic association would be obse
 
 ## Repository Contents
 
-- `analysis.R` – R script containing the complete analysis pipeline.
+- `GWAS_Analysis_Code.R` – R script containing the complete analysis pipeline.
 - `README.md` – Project description, data sources and instructions for reproducing the analysis.
 - `outputs/` – Directory created by the script to store figures, tables and association results.
+- `AI_Chat_History.pdf` – PDF displaying AI Chat history for this project.
 
 ## Data Sources
 
