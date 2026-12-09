@@ -131,16 +131,22 @@ The Manhattan plot displays genome-wide genetic associations, the genome-wide si
 
 Displayed -log10(P) values are capped at 60 to improve visualization. This does not affect the original association statistics or variant rankings.
 
-## Additional Outputs
 
-The script also generates:
+## Analysis Outputs
 
-- `outputs/Top10_SNPs_with_Genes.docx` – Table containing the ten most statistically significant variants, positional gene annotations, biological pathways, odds ratios and P-values.
-- `outputs/Significant_Variants.tsv` – Genome-wide significant association results.
+All generated files are saved in the `outputs/` directory, which is automatically created when the script is executed.
 
-A summary of the analysis results is displayed in R and includes the total number of variants, quality control counts, significant variant count, genomic inflation factor and strongest association.
+| Output file | Description |
+|---|---|
+| `outputs/AD_Manhattan_Annotated.png` | Figure 1. Manhattan plot with five chromosome-level lead variants and their positionally annotated genes. |
+| `outputs/Top10_SNPs_with_Genes.docx` | Table 1. The ten most statistically significant variants, positional gene annotations, Reactome pathways, odds ratios, confidence intervals and P-values. |
+| `outputs/GWAS_Results_Summary.docx` | Table 2. Summary of GWAS results, including variant counts, quality control results, percentage of significant variants, genomic inflation factor and the strongest association. |
+| `outputs/Significant_Variants.tsv` | All genome-wide significant variants and their association statistics, including gene annotations for selected variants. |
 
-The QQ plot is optional and disabled by default because it is not included in the final write-up.
+The Manhattan plot is the primary display item of merit and corresponds to Figure 1 in the final write-up. It is also displayed when the script is run in an interactive R session.
+
+Both tables are exported as editable Word documents and correspond to Tables 1 and 2 in the final write-up.
+
 
 ## Summary of Results
 
