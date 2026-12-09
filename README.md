@@ -224,7 +224,7 @@ ChatGPT was used to support the development of this project, including methodolo
 
 A retrospective discussion covering the analytical methodology is available in the following document:
 
-- [AI Chat History (PDF)](AI_Chat_History.pdf)
+- [AI_Chat_History_BIOM5350.pdf](AI_Chat_History_BIOM5350.pdf) – AI-assisted methodology discussion.
 
 
 ## References
