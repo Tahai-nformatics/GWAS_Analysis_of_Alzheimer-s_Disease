@@ -4,7 +4,18 @@
 # Gene reference: Ensembl release 113
 # install.packages(c("data.table", "R.utils", "flextable", "officer", "msigdbr", "png"))
 
+
+# ======================================================================
 # 1. Packages and data
+# ======================================================================
+# Check that the required packages are installed before starting.
+# Read the GWAS data from the course directory and save results to outputs/.
+# Check each export to catch missing or empty files.
+# Download reference files to a temporary file to avoid reusing incomplete downloads.
+# Load only the required columns to reduce memory usage.
+# Keep P-values as text to preserve extremely small values that may round to zero.
+# Use rsIDs where available; otherwise use the coordinate/allele ID to retain the variant.
+
 required <- c("data.table", "R.utils", "flextable", "officer", "msigdbr", "png")
 missing <- required[!vapply(required, requireNamespace,
                             logical(1), quietly = TRUE)]
@@ -14,7 +25,7 @@ if (length(missing)) {
 library(data.table)
 library(flextable)
 
-#Read the GWAS data from the course directory.
+# Input file and output directory
 input_file <- path.expand(getOption(
   "gwas.input_file",
   "~/P00_Final_Project_Data/GCST90027158_buildGRCh38.tsv.gz"
@@ -33,7 +44,7 @@ cat("Output directory:", output_dir, "\n")
 show_plot <- getOption("gwas.show.plot",
                        interactive() || "IRkernel" %in% loadedNamespaces())
 
-# Check each export as soon as it is written.
+# Output validation
 check_output <- function(filename) {
   path <- out(filename)
   if (!file.exists(path) || is.na(file.size(path)) || file.size(path) <= 0) {
@@ -44,7 +55,7 @@ check_output <- function(filename) {
 }
 options(timeout = max(3600, getOption("timeout")))
 
-# Download to a temporary file so an incomplete download is not reused.
+# Download helper
 download_to <- function(url, dest) {
   tmp <- tempfile(tmpdir = dirname(dest), fileext = ".download")
   on.exit(unlink(tmp), add = TRUE)
@@ -55,12 +66,11 @@ download_to <- function(url, dest) {
   if (!file.rename(tmp, dest)) stop("Could not save ", dest)
 }
 
-# Load only the columns needed. Keep P-values as text to avoid underflow.
+# Read the required GWAS columns
 needed <- c("variant_id", "variant_alternate_id", "chromosome",
             "base_pair_location", "effect_allele", "other_allele",
             "effect_allele_frequency", "beta", "odds_ratio",
             "ci_lower", "ci_upper", "p_value")
-
 
 header_connection <- gzfile(input_file, open = "rt")
 header <- strsplit(readLines(header_connection, n = 1L), "\t",
@@ -76,15 +86,20 @@ n_original <- nrow(gwas)
 cat("Input dimensions:", n_original, "rows;", length(header),
     "columns in source file\n")
 
-# Use the coordinate/allele ID when an rsID is missing.
+# Standardise variant identifiers (rsID or alternate ID)
 gwas[, SNP := variant_id]
 gwas[is.na(SNP) | SNP == "" | SNP == ".", SNP := variant_alternate_id]
 
 
-
-
+# ======================================================================
 # 2. Quality control and P-value transformation
-# For very small P-values, calculate -log10(P) directly from scientific notation.
+# ======================================================================
+# Calculate -log10(P) directly from scientific notation for extremely small P-values.
+# This avoids numerical underflow and preserves the ranking of strong associations.
+# Retain variants with valid positions and recoverable P-values in [0, 1].
+# Keep the original row index because rsIDs may not uniquely identify records.
+# Record the number of retained, excluded and recovered records for reporting.
+
 p_numeric <- suppressWarnings(as.numeric(gwas$p_value))
 logp <- rep(NA_real_, n_original)
 valid <- is.finite(p_numeric) & p_numeric > 0 & p_numeric <= 1
@@ -98,12 +113,10 @@ expo <- suppressWarnings(as.numeric(sub("^.*[eE]", "", raw_tiny)))
 recover <- which(scientific & is.finite(coef) & coef > 0 & is.finite(expo))
 logp[tiny[recover]] <- -(log10(coef[recover]) + expo[recover])
 
-# Exclude zeros and other P-values whose significance cannot be recovered.
 zero_p <- sum(!is.na(p_numeric) & p_numeric == 0 & is.na(logp))
 n_recovered <- length(recover)
 rm(p_numeric, valid, tiny, raw_tiny, scientific, coef, expo, recover)
 
-# Keep row indices to recover the original records; rsIDs may not be unique.
 plot_df <- gwas[, .(Row = .I, Chromosome = chromosome,
                     Position = base_pair_location)]
 plot_df[, logP := logp]
@@ -119,11 +132,15 @@ cat("Extreme scientific-notation P-values recovered:", n_recovered, "\n")
 cat("Unresolved zero P-values:", zero_p, "\n")
 
 
-
-
+# ======================================================================
 # 3. Genome-wide significant associations
+# ======================================================================
+# Apply the conventional genome-wide threshold (P < 5e-8) to all QC-passed variants.
+# Rank by -log10(P) to identify the strongest associations without underflow.
+# Select the strongest variant per chromosome, then keep up to five for plot labels.
+# This avoids labels clustering around APOE; these are not LD-independent signals.
+
 cat("Section 3: Significant associations\n")
-# Apply P < 5e-8 to the full dataset and rank by -log10(P).
 threshold <- 5e-8
 log_threshold <- -log10(threshold)
 sig <- plot_df[logP > log_threshold]
@@ -137,9 +154,6 @@ top_snps <- gwas[sig$Row, .(
 )]
 top_snps[, `:=`(Row = sig$Row, logP = sig$logP)]
 
-
-# Label one lead per chromosome to avoid crowding at APOE.
-# These are not LD-independent signals.
 lead_per_chr <- top_snps[!duplicated(Chr)]
 setorder(lead_per_chr, -logP, Row)
 lead5 <- head(lead_per_chr, 5L)
@@ -149,16 +163,23 @@ if (nrow(lead5) < 3L) {
 cat("Significant variants:", nrow(top_snps), "\n")
 
 
-
-
+# ======================================================================
 # 4. Positional gene annotation
+# ======================================================================
+# Use Ensembl release 113 (GRCh38) to match the genome build of the GWAS data.
+# Read the GTF in chunks and retain autosomal protein-coding genes to reduce memory use.
+# Extract gene names and biotypes from GTF attributes; cache the validated reference for reuse.
+# Map variants to overlapping genes or the closest gene boundary, retaining ties.
+# Gene proximity suggests candidates for follow-up but does not establish causality.
+# Annotate only the top 10 variants and plot leads to avoid unnecessary computation.
+# Match records by row index and export all significant variants with available annotations.
+
 cat("Section 4: Gene annotation\n")
-# Cache the GRCh38 protein-coding genes from Ensembl 113 for reuse.
 reference_file <- "Ensembl113_GRCh38_gene_reference.tsv"
 gtf_url <- paste0("https://ftp.ensembl.org/pub/release-113/gtf/",
                   "homo_sapiens/Homo_sapiens.GRCh38.113.gtf.gz")
 
-# Read the gene name or biotype from the GTF attributes.
+# Extract GTF attributes
 get_attribute <- function(x, key) {
   pattern <- paste0('(?:^|;[[:space:]]*)', key,
                     '[[:space:]]+"([^\"]+)"')
@@ -167,7 +188,7 @@ get_attribute <- function(x, key) {
          character(1))
 }
 
-# Read the GTF in chunks and keep only gene records to save memory.
+# Build the gene reference in chunks
 read_gene_gtf <- function(path) {
   con <- gzfile(path, open = "rt")
   on.exit(close(con), add = TRUE)
@@ -225,9 +246,7 @@ if (!valid_reference(genes)) {
 genes_by_chr <- split(genes, genes$Chr)
 cat("Protein-coding gene reference records:", nrow(genes), "\n")
 
-
-# Map the variant start to overlapping genes, or the closest gene boundary.
-# Keep ties; proximity does not establish causality.
+# Find overlapping or nearest genes
 map_gene <- function(chr, pos) {
   g <- genes_by_chr[[as.character(chr)]]
   if (is.null(g) || !nrow(g)) stop("No gene reference for chromosome ", chr)
@@ -238,7 +257,7 @@ map_gene <- function(chr, pos) {
        Distance_bp = d)
 }
 
-# Map only the variants needed for the table and plot, matching by row ID.
+# Annotate the variants used in the report
 targets <- unique(rbindlist(list(head(top_snps, 10L), lead5),
                             use.names = TRUE), by = "Row")
 annotation <- rbindlist(Map(map_gene, targets$Chr, targets$Position))
@@ -250,7 +269,7 @@ label_df <- targets[match(lead5$Row, Row)]
 stopifnot(identical(top10$Row, head(top_snps$Row, 10L)),
           identical(label_df$Row, lead5$Row))
 
-# Keep gene annotations with the significant variants in a single export.
+# Export significant variants and available gene annotations
 top_snps[, `:=`(Gene = NA_character_, Mapping = "Not annotated",
                 Distance_bp = NA_real_)]
 top_snps[targets, on = "Row", `:=`(Gene = i.Gene, Mapping = i.Mapping,
@@ -260,10 +279,19 @@ top_snps[, `:=`(In_top10_table = Row %in% top10$Row,
 fwrite(top_snps, out("Significant_Variants.tsv"), sep = "\t", na = "NA")
 check_output("Significant_Variants.tsv")
 
+
+# ======================================================================
 # 5. Manhattan plot
+# ======================================================================
+# Keep all variants with P < 1e-4 and sample up to 500,000 background variants.
+# Use a fixed seed for reproducible sampling and reduce the number of plotted points.
+# **Sampling affects the figure only; statistical results use the full QC-passed dataset.**
+# Calculate chromosome offsets from the full dataset to preserve genomic positions.
+# Cap plotted -log10(P) values at 60 so extreme APOE signals do not obscure other peaks.
+# The grey line marks the display cap; the original association values are unchanged.
+# Label up to five chromosome-level leads and save the figure at 300 dpi.
+
 cat("Section 5: Manhattan plot\n")
-# Keep all P < 1e-4 hits and sample up to 500,000 background variants.
-# Sampling is only for the figure.
 set.seed(42)
 background <- which(plot_df$logP <= 4)
 background_sample <- if (length(background)) {
@@ -272,7 +300,6 @@ background_sample <- if (length(background)) {
 plot_subset <- rbindlist(list(plot_df[logP > 4], plot_df[background_sample]))
 rm(background, background_sample)
 
-# Calculate chromosome offsets from the full dataset.
 chr_layout <- plot_df[, .(Length = max(as.numeric(Position))), by = Chromosome]
 setorder(chr_layout, Chromosome)
 gap <- 5e6
@@ -283,7 +310,6 @@ plot_subset[, X := as.numeric(Position) + offset[as.character(Chromosome)]]
 label_df[, X := as.numeric(Position) + offset[as.character(Chr)]]
 stopifnot(all(label_df$Row %in% plot_subset$Row), all(is.finite(label_df$X)))
 
-# Cap the plotted values at 60 and leave space for the five labels.
 y_cap <- 60
 x_end <- max(chr_layout$Offset + chr_layout$Length)
 setorder(label_df, X)
@@ -310,7 +336,6 @@ axis(1, at = chr_layout$Midpoint, labels = chr_layout$Chromosome,
 axis(2, at = seq(0, y_cap, by = 10), las = 1)
 box(bty = "l")
 abline(h = log_threshold, col = "firebrick3", lty = 2, lwd = 1.3)
-# Grey line marks the display cap.
 abline(h = y_cap, col = "gray75", lty = 3)
 segments(label_df$X, pmin(label_df$logP, y_cap), label_x, label_y - 3,
          col = "gray40", lwd = 1)
@@ -323,22 +348,34 @@ mtext(paste0(nrow(label_df),
 dev.off()
 check_output("AD_Manhattan_Annotated.png")
 
-# 6. Genomic inflation and optional QQ plot
+
+# ======================================================================
+# 6. Genomic inflation factor (lambda GC)
+# ======================================================================
+# Use all QC-passed variants rather than the sampled Manhattan plot data.
+# Calculate lambda GC as the observed median chi-square divided by the expected median (1 df).
+# Use log probabilities to convert P-values without numerical underflow.
+# Lambda GC measures overall inflation but does not distinguish confounding from polygenicity.
+
 cat("Section 6: Genomic inflation\n")
-# Use the full ranked distribution for lambda and the optional QQ plot.
 observed <- sort(plot_df$logP, decreasing = TRUE)
 n <- length(observed)
-# Lambda GC = observed median chi-square / expected median (1 df).
-# Use log probabilities to avoid underflow.
 middle <- c(floor((n + 1) / 2), ceiling((n + 1) / 2))
 median_chisq <- mean(qchisq(-observed[middle] * log(10), df = 1,
                             lower.tail = FALSE, log.p = TRUE))
 lambda <- median_chisq / qchisq(0.5, df = 1)
 cat("Genomic inflation factor:", round(lambda, 2), "\n")
 
+
+# ======================================================================
 # 7. Reactome pathway annotation
+# ======================================================================
+# Retrieve human Reactome gene sets using msigdbr and record the database version.
+# Match the positional genes for the top 10 variants to Reactome pathways.
+# Show up to two pathway examples per variant, favouring smaller gene sets for a concise table.
+# These are examples of pathway membership, not results of an enrichment test.
+
 cat("Section 7: Reactome pathway annotation\n")
-# Get human Reactome gene sets and record the database version used.
 reactome <- as.data.table(msigdbr::msigdbr(
   species = "Homo sapiens", collection = "C2", subcollection = "CP:REACTOME"
 ))
@@ -351,8 +388,6 @@ pathway_map[, Pathway_size := uniqueN(gene_symbol), by = gs_name]
 target_genes <- unique(unlist(strsplit(top10$Gene, "/", fixed = TRUE)))
 gene_pathways <- pathway_map[gene_symbol %in% target_genes]
 
-# Show up to two examples per variant, favouring smaller gene sets.
-# This is pathway membership, not an enrichment test.
 setorder(gene_pathways, Pathway_size, gs_name)
 gene_pathways[, Pathway := gsub("_", " ", sub("^REACTOME_", "", gs_name))]
 
@@ -366,15 +401,22 @@ get_pathways <- function(gene) {
 
 top10[, Pathway := vapply(Gene, get_pathways, character(1))]
 
+
+# ======================================================================
 # 8. Top 10 variants table
+# ======================================================================
+# Format P-values directly from logP so extremely small values are not reported as zero.
+# Report odds ratios with 95% confidence intervals to show effect size and uncertainty.
+# Include positional genes and Reactome pathway examples to provide biological context.
+# Use flextable and officer to export an editable Word table matching the report format.
+
 cat("Section 8: Top 10 variants table\n")
-# Format P-values from logP rather than converting back to numeric P.
 format_p <- function(logP) {
   result <- rep(NA_character_, length(logP))
   ok <- is.finite(logP) & logP >= 0
   exponent <- floor(-logP[ok])
   mantissa <- signif(10^(-logP[ok] - exponent), 3)
-  # Handle rounding of the mantissa to 10.
+  # Adjust the exponent if rounding makes the mantissa equal to 10.
   carry <- mantissa >= 10
   mantissa[carry] <- mantissa[carry] / 10
   exponent[carry] <- exponent[carry] + 1
@@ -385,7 +427,6 @@ fmt_or <- function(or, lo, hi) {
   ifelse(is.finite(or) & is.finite(lo) & is.finite(hi),
          sprintf("%.3f (%.3f-%.3f)", or, lo, hi), "NA")
 }
-# Match the columns used in Table 1 of the report.
 table_data <- top10[, .(
   SNP, Chr, Gene, Pathway,
   OR_CI = fmt_or(OR, CI_lower, CI_upper),
@@ -418,7 +459,7 @@ ft <- add_footer_lines(ft, values = paste(
 ))
 ft <- fontsize(ft, size = 11, part = "footer")
 ft <- set_table_properties(ft, layout = "fixed")
-# Set Word page margins to match the report.
+# Set the Word page size and margins.
 section <- officer::prop_section(
   page_size = officer::page_size(width = 8.5, height = 11),
   page_margins = officer::page_mar(top = 0.75, bottom = 0.75,
@@ -428,9 +469,14 @@ save_as_docx(`Table 1. Top 10 associated variants` = ft,
 check_output("Top10_SNPs_with_Genes.docx")
 
 
+# ======================================================================
 # 9. Summary of results
+# ======================================================================
+# Summarise the QC counts, significant associations, lambda GC and strongest variant.
+# Calculate the significant variant percentage using the number of QC-passed variants.
+# Export Table 2 as an editable Word table using the same page margins as Table 1.
+
 cat("Section 9: GWAS results summary\n")
-# Summarise the results for Table 2 of the report.
 fmt_count <- function(x) {
   format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
 }
@@ -457,8 +503,6 @@ analysis_summary <- data.table(
   )
 )
 
-
-# Format the summary for copying into Word.
 summary_table <- flextable(as.data.frame(analysis_summary))
 summary_table <- theme_vanilla(summary_table)
 summary_table <- font(summary_table, fontname = "Arial", part = "all")
@@ -475,20 +519,24 @@ summary_table <- width(summary_table, j = "Metric", width = 3.25)
 summary_table <- width(summary_table, j = "Value", width = 3.25)
 summary_table <- set_table_properties(summary_table, layout = "fixed")
 
-# Save Table 2 as an editable Word table using the same page margins.
 save_as_docx(`Table 2. Summary of GWAS results` = summary_table,
              path = out("GWAS_Results_Summary.docx"), pr_section = section)
 check_output("GWAS_Results_Summary.docx")
 
-# Confirm that all required output files are present.
+
+# ======================================================================
+# 10. Verify outputs and display the Manhattan plot
+# ======================================================================
+# Confirm that all four required output files exist before reporting completion.
+# Display the saved figure in interactive sessions after the exports are complete.
+# In a notebook, use options(gwas.show.plot = TRUE) to force the figure preview.
+
 expected_outputs <- c("AD_Manhattan_Annotated.png", "Top10_SNPs_with_Genes.docx",
                       "GWAS_Results_Summary.docx", "Significant_Variants.tsv")
 stopifnot(all(file.exists(out(expected_outputs))))
 cat("\nAnalysis complete. Outputs saved to:", output_dir, "\n")
 cat(paste(expected_outputs, collapse = "\n"), "\n")
 
-# Display the saved figure 
-# A notebook can force display with options(gwas.show.plot = TRUE).
 if (isTRUE(show_plot)) {
   tryCatch({
     grid::grid.newpage()
