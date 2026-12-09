@@ -1,3 +1,4 @@
+
 # BIOM 5350 final project - Alzheimer's disease GWAS
 # Bellenguez et al. (2022), GCST90027158, GRCh38
 # https://doi.org/10.1038/s41588-022-01024-z
@@ -9,7 +10,8 @@
 # 1. Packages and data
 # ======================================================================
 # Check that the required packages are installed before starting.
-# Read the GWAS data from the course directory and save results to outputs/.
+# Default to the course data directory but allow an alternative local input path.
+# Save all generated figures, tables and results to outputs/.
 # Check each export to catch missing or empty files.
 # Download reference files to a temporary file to avoid reusing incomplete downloads.
 # Load only the required columns to reduce memory usage.
@@ -19,9 +21,11 @@
 required <- c("data.table", "R.utils", "flextable", "officer", "msigdbr", "png")
 missing <- required[!vapply(required, requireNamespace,
                             logical(1), quietly = TRUE)]
+
 if (length(missing)) {
   stop("Install missing packages: ", paste(missing, collapse = ", "))
 }
+
 library(data.table)
 library(flextable)
 
@@ -31,16 +35,22 @@ input_file <- path.expand(getOption(
   "~/P00_Final_Project_Data/GCST90027158_buildGRCh38.tsv.gz"
 ))
 
+
 if (!file.exists(input_file)) stop("GWAS input not found: ", input_file)
+
 output_dir <- file.path(getwd(), "outputs")
 dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+
 if (!dir.exists(output_dir) || file.access(output_dir, 2L) != 0L) {
   stop("Cannot write to output directory: ", output_dir)
 }
+
 output_dir <- normalizePath(output_dir, mustWork = TRUE)
 out <- function(filename) file.path(output_dir, filename)
+
 cat("Input file:", normalizePath(input_file), "\n")
 cat("Output directory:", output_dir, "\n")
+
 show_plot <- getOption("gwas.show.plot",
                        interactive() || "IRkernel" %in% loadedNamespaces())
 
@@ -53,6 +63,7 @@ check_output <- function(filename) {
   cat("Saved:", path, "\n")
   invisible(path)
 }
+
 options(timeout = max(3600, getOption("timeout")))
 
 # Download helper
@@ -76,13 +87,17 @@ header_connection <- gzfile(input_file, open = "rt")
 header <- strsplit(readLines(header_connection, n = 1L), "\t",
                    fixed = TRUE)[[1L]]
 close(header_connection)
+
 if (!all(needed %in% header)) {
   stop("Missing expected GWAS columns: ",
        paste(setdiff(needed, header), collapse = ", "))
 }
+
 gwas <- fread(input_file, select = needed,
               colClasses = c(p_value = "character"))
+
 n_original <- nrow(gwas)
+
 cat("Input dimensions:", n_original, "rows;", length(header),
     "columns in source file\n")
 
@@ -92,7 +107,57 @@ gwas[is.na(SNP) | SNP == "" | SNP == ".", SNP := variant_alternate_id]
 
 
 # ======================================================================
-# 2. Quality control and P-value transformation
+# 2. Exploratory data analysis
+# ======================================================================
+# Inspect the first few rows and verify column data types before analysis.
+# Check for missing values that may affect downstream analysis.
+# Examine variant counts across chromosomes to assess genomic coverage.
+# Summarise effect allele frequencies to check their distribution and range.
+# Summarise beta coefficients and odds ratios to examine the magnitude
+# and direction of genetic associations.
+# Exploration is descriptive only; no variants are removed at this stage.
+
+cat("\nSection 2: Exploratory data analysis\n")
+
+# Preview the dataset
+cat("\nFirst six rows:\n")
+print(head(gwas))
+
+# Inspect dataset structure and variable types
+cat("\nDataset structure:\n")
+str(gwas)
+
+# Check missing values across columns
+cat("\nMissing values per column:\n")
+print(vapply(gwas, function(x) sum(is.na(x)), numeric(1)))
+
+# Distribution of variants across chromosomes
+cat("\nNumber of variants per chromosome:\n")
+print(table(gwas$chromosome, useNA = "ifany"))
+
+# Effect allele frequency distribution
+cat("\nEffect allele frequency summary:\n")
+print(summary(gwas$effect_allele_frequency))
+eaf_summary <- summary(gwas$effect_allele_frequency)
+
+# Beta coefficient distribution
+cat("\nBeta coefficient summary:\n")
+print(summary(gwas$beta))
+beta_summary <- summary(gwas$beta)
+
+# Odds ratio distribution
+cat("\nOdds ratio summary:\n")
+print(summary(gwas$odds_ratio))
+or_summary <- summary(gwas$odds_ratio)
+
+
+
+# Release unused memory before quality control
+gc()
+
+
+# ======================================================================
+# 3. Quality control and P-value transformation
 # ======================================================================
 # Calculate -log10(P) directly from scientific notation for extremely small P-values.
 # This avoids numerical underflow and preserves the ranking of strong associations.
@@ -133,7 +198,7 @@ cat("Unresolved zero P-values:", zero_p, "\n")
 
 
 # ======================================================================
-# 3. Genome-wide significant associations
+# 4. Genome-wide significant associations
 # ======================================================================
 # Apply the conventional genome-wide threshold (P < 5e-8) to all QC-passed variants.
 # Rank by -log10(P) to identify the strongest associations without underflow.
@@ -164,7 +229,7 @@ cat("Significant variants:", nrow(top_snps), "\n")
 
 
 # ======================================================================
-# 4. Positional gene annotation
+# 5. Positional gene annotation
 # ======================================================================
 # Use Ensembl release 113 (GRCh38) to match the genome build of the GWAS data.
 # Read the GTF in chunks and retain autosomal protein-coding genes to reduce memory use.
@@ -281,7 +346,7 @@ check_output("Significant_Variants.tsv")
 
 
 # ======================================================================
-# 5. Manhattan plot
+# 6. Manhattan plot
 # ======================================================================
 # Keep all variants with P < 1e-4 and sample up to 500,000 background variants.
 # Use a fixed seed for reproducible sampling and reduce the number of plotted points.
@@ -350,7 +415,7 @@ check_output("AD_Manhattan_Annotated.png")
 
 
 # ======================================================================
-# 6. Genomic inflation factor (lambda GC)
+# 7. Genomic inflation factor (lambda GC)
 # ======================================================================
 # Use all QC-passed variants rather than the sampled Manhattan plot data.
 # Calculate lambda GC as the observed median chi-square divided by the expected median (1 df).
@@ -368,7 +433,7 @@ cat("Genomic inflation factor:", round(lambda, 2), "\n")
 
 
 # ======================================================================
-# 7. Reactome pathway annotation
+# 8. Reactome pathway annotation
 # ======================================================================
 # Retrieve human Reactome gene sets using msigdbr and record the database version.
 # Match the positional genes for the top 10 variants to Reactome pathways.
@@ -403,7 +468,7 @@ top10[, Pathway := vapply(Gene, get_pathways, character(1))]
 
 
 # ======================================================================
-# 8. Top 10 variants table
+# 9. Top 10 variants table
 # ======================================================================
 # Format P-values directly from logP so extremely small values are not reported as zero.
 # Report odds ratios with 95% confidence intervals to show effect size and uncertainty.
@@ -470,62 +535,136 @@ check_output("Top10_SNPs_with_Genes.docx")
 
 
 # ======================================================================
-# 9. Summary of results
+# 10. Summary of results
 # ======================================================================
 # Summarise the QC counts, significant associations, lambda GC and strongest variant.
 # Calculate the significant variant percentage using the number of QC-passed variants.
 # Export Table 2 as an editable Word table using the same page margins as Table 1.
 
-cat("Section 9: GWAS results summary\n")
+# ======================================================================
+# 10. Summary of dataset characteristics and association results
+# ======================================================================
+# Combine exploratory statistics, QC results and association findings.
+# Report medians and quartiles to describe allele frequencies and effect sizes.
+# Include genomic inflation to assess deviation from expected test statistics.
+# Calculate all values directly from the analysis for reproducibility.
+# Export the summary as an editable Word table.
+
+# ======================================================================
+# 10. Summary of dataset characteristics and association results
+# ======================================================================
+# Summarise exploratory statistics using medians and quartiles.
+# Separate dataset characteristics from QC and association results.
+# Report genomic inflation to assess deviation from expected test statistics.
+# Export the summary as an editable Word table.
+
+cat("\nSection 10: GWAS results summary\n")
+
+# Format variant counts
 fmt_count <- function(x) {
   format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
 }
 
+# Format median and quartiles
+fmt_quartiles <- function(x, digits = 3) {
+  paste0(
+    formatC(x["Median"], format = "f", digits = digits), " (",
+    formatC(x["1st Qu."], format = "f", digits = digits), ", ",
+    formatC(x["3rd Qu."], format = "f", digits = digits), ")"
+  )
+}
+
+# Generate summary table
 analysis_summary <- data.table(
   Metric = c(
+    "Dataset characteristics",
     "Total variants",
-    "Retained after QC",
-    "Excluded after QC",
-    "Genome-wide significant variants",
-    "Significant variants (%)",
-    "Genomic inflation factor (lambda GC)",
-    "Lead variant and P-value"
+    "Effect allele frequency",
+    "Beta coefficient",
+    "Odds ratio",
+    "Quality control and association results",
+    "Excluded variants",
+    "Significant variants",
+    "Genomic inflation (λGC)"
   ),
   Value = c(
+    "",
     fmt_count(n_original),
-    fmt_count(n_qc),
-    fmt_count(n_original - n_qc),
-    fmt_count(nrow(top_snps)),
-    sprintf("%.2f%%", 100 * nrow(top_snps) / n_qc),
-    sprintf("%.2f", lambda),
-    paste0(top10$SNP[1L], " (", top10$Gene[1L], "); ",
-           format_p(top10$logP[1L]))
+    fmt_quartiles(eaf_summary, digits = 3),
+    fmt_quartiles(beta_summary, digits = 3),
+    fmt_quartiles(or_summary, digits = 2),
+    "",
+    paste0(
+      fmt_count(n_original - n_qc), " (",
+      sprintf("%.2f%%", 100 * (n_original - n_qc) / n_original),
+      ")"
+    ),
+    paste0(
+      fmt_count(nrow(top_snps)), " (",
+      sprintf("%.2f%%", 100 * nrow(top_snps) / n_qc),
+      ")"
+    ),
+    sprintf("%.2f", lambda)
   )
 )
 
+print(analysis_summary)
+
+# Format summary table
 summary_table <- flextable(as.data.frame(analysis_summary))
-summary_table <- theme_vanilla(summary_table)
-summary_table <- font(summary_table, fontname = "Arial", part = "all")
-summary_table <- fontsize(summary_table, size = 11, part = "all")
-summary_table <- bold(summary_table, part = "header")
+summary_table <- border_remove(summary_table)
+
+# Header formatting
 summary_table <- bg(summary_table, bg = "#243B53", part = "header")
 summary_table <- color(summary_table, color = "white", part = "header")
-summary_table <- bg(summary_table,
-                    i = seq(2L, nrow(analysis_summary), by = 2L),
-                    bg = "#F0F4F8", part = "body")
+summary_table <- bold(summary_table, part = "header")
+
+# Group related metrics under separate subheadings
+summary_table <- merge_at(summary_table, i = 1, j = 1:2)
+summary_table <- merge_at(summary_table, i = 6, j = 1:2)
+
+summary_table <- bg(
+  summary_table, i = c(1, 6),
+  bg = "#E8EDF2", part = "body"
+)
+
+summary_table <- bold(
+  summary_table, i = c(1, 6),
+  part = "body"
+)
+
+# Define summary statistics and significance threshold
+summary_table <- add_footer_lines(
+  summary_table,
+  values = paste(
+    "Continuous variables are reported as median (Q1, Q3).",
+    "Genome-wide significance: P < 5 × 10⁻⁸."
+  )
+)
+
+# General formatting
+summary_table <- font(summary_table, fontname = "Arial", part = "all")
+summary_table <- fontsize(summary_table, size = 11, part = "all")
 summary_table <- align(summary_table, align = "left", part = "all")
+summary_table <- valign(summary_table, valign = "center", part = "all")
 summary_table <- padding(summary_table, padding = 3, part = "all")
-summary_table <- width(summary_table, j = "Metric", width = 3.25)
-summary_table <- width(summary_table, j = "Value", width = 3.25)
+
+summary_table <- width(summary_table, j = "Metric", width = 4)
+summary_table <- width(summary_table, j = "Value", width = 3)
 summary_table <- set_table_properties(summary_table, layout = "fixed")
 
-save_as_docx(`Table 2. Summary of GWAS results` = summary_table,
-             path = out("GWAS_Results_Summary.docx"), pr_section = section)
+# Export Table 2 without automatic heading numbering
+save_as_docx(
+  summary_table,
+  path = out("GWAS_Results_Summary.docx"),
+  pr_section = section
+)
+
 check_output("GWAS_Results_Summary.docx")
 
 
 # ======================================================================
-# 10. Verify outputs and display the Manhattan plot
+# 11. Verify outputs and display the Manhattan plot
 # ======================================================================
 # Confirm that all four required output files exist before reporting completion.
 # Display the saved figure in interactive sessions after the exports are complete.
