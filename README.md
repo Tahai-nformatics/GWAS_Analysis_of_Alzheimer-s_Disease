@@ -50,6 +50,81 @@ Biological pathway annotations were obtained from human Reactome gene sets avail
 - Reactome: https://reactome.org/
 - MSigDB: https://www.gsea-msigdb.org/gsea/msigdb/
 
+
+
+## How to Run the Code
+
+The analysis is implemented in R and is designed to run sequentially from start to finish in RStudio or CoCalc.
+
+### Step 1: Download the R Script
+
+Download the complete analysis script:
+
+[GWAS_Analysis_Code.R](GWAS_Analysis_Code.R)
+
+### Step 2: Install Required R Packages
+
+Run the following command in R to install the required packages:
+
+```r
+install.packages(
+  c("data.table", "R.utils", "flextable",
+    "officer", "msigdbr", "png"),
+  repos = "https://cloud.r-project.org"
+)
+```
+
+### Step 3: Prepare the Input Data
+
+Download the publicly available GWAS summary statistics:
+
+[GCST90027158_buildGRCh38.tsv.gz](https://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics/GCST90027001-GCST90028000/GCST90027158/GCST90027158_buildGRCh38.tsv.gz)
+
+Place the compressed dataset in the designated course data directory:
+
+```
+~/P00_Final_Project_Data/
+```
+
+The script reads the compressed dataset directly from this directory. Manual decompression is not required.
+
+### Step 4: Execute the Analysis
+
+Set the R working directory to the folder containing the analysis script.
+
+Run the following command in the R console:
+
+```r
+source("GWAS_Analysis_Code.R")
+```
+
+Alternatively, the script can be executed from the CoCalc terminal:
+
+```bash
+Rscript GWAS_Analysis_Code.R
+```
+
+The script performs all data processing, quality control, statistical analysis, gene annotation, pathway annotation, visualization and table generation sequentially. No individual sections need to be executed manually.
+
+An internet connection is required to retrieve Ensembl gene annotations and Reactome pathway data if they are not already available locally.
+
+### Step 5: Access the Results
+
+The script automatically creates an `outputs/` directory within the current working directory and generates the following files:
+
+- `AD_Manhattan_Annotated.png` – Figure 1: Annotated Manhattan plot.
+- `Top10_SNPs_with_Genes.docx` – Table 1: Top 10 associated variants, genes and biological pathways.
+- `GWAS_Results_Summary.docx` – Table 2: Summary of GWAS results.
+- `Significant_Variants.tsv` – All genome-wide significant association results.
+
+The annotated Manhattan plot is displayed at the end of the analysis in an interactive R session, after all results have been generated and saved.
+
+The primary display item of merit is:
+
+`outputs/AD_Manhattan_Annotated.png`
+
+This corresponds to Figure 1 in the final project write-up.
+
 ## Software Requirements
 
 The analysis was implemented in R using the following packages:
