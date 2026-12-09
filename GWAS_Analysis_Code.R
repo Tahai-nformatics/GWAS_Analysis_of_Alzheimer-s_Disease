@@ -205,7 +205,7 @@ cat("Unresolved zero P-values:", zero_p, "\n")
 # Select the strongest variant per chromosome, then keep up to five for plot labels.
 # This avoids labels clustering around APOE; these are not LD-independent signals.
 
-cat("Section 3: Significant associations\n")
+cat("Section 4: Significant associations\n")
 threshold <- 5e-8
 log_threshold <- -log10(threshold)
 sig <- plot_df[logP > log_threshold]
@@ -239,7 +239,7 @@ cat("Significant variants:", nrow(top_snps), "\n")
 # Annotate only the top 10 variants and plot leads to avoid unnecessary computation.
 # Match records by row index and export all significant variants with available annotations.
 
-cat("Section 4: Gene annotation\n")
+cat("Section 5: Gene annotation\n")
 reference_file <- "Ensembl113_GRCh38_gene_reference.tsv"
 gtf_url <- paste0("https://ftp.ensembl.org/pub/release-113/gtf/",
                   "homo_sapiens/Homo_sapiens.GRCh38.113.gtf.gz")
@@ -356,7 +356,7 @@ check_output("Significant_Variants.tsv")
 # The grey line marks the display cap; the original association values are unchanged.
 # Label up to five chromosome-level leads and save the figure at 300 dpi.
 
-cat("Section 5: Manhattan plot\n")
+cat("Section 6: Manhattan plot\n")
 set.seed(42)
 background <- which(plot_df$logP <= 4)
 background_sample <- if (length(background)) {
@@ -422,7 +422,7 @@ check_output("AD_Manhattan_Annotated.png")
 # Use log probabilities to convert P-values without numerical underflow.
 # Lambda GC measures overall inflation but does not distinguish confounding from polygenicity.
 
-cat("Section 6: Genomic inflation\n")
+cat("Section 7: Genomic inflation\n")
 observed <- sort(plot_df$logP, decreasing = TRUE)
 n <- length(observed)
 middle <- c(floor((n + 1) / 2), ceiling((n + 1) / 2))
@@ -440,7 +440,7 @@ cat("Genomic inflation factor:", round(lambda, 2), "\n")
 # Show up to two pathway examples per variant, favouring smaller gene sets for a concise table.
 # These are examples of pathway membership, not results of an enrichment test.
 
-cat("Section 7: Reactome pathway annotation\n")
+cat("Section 8: Reactome pathway annotation\n")
 reactome <- as.data.table(msigdbr::msigdbr(
   species = "Homo sapiens", collection = "C2", subcollection = "CP:REACTOME"
 ))
@@ -475,7 +475,7 @@ top10[, Pathway := vapply(Gene, get_pathways, character(1))]
 # Include positional genes and Reactome pathway examples to provide biological context.
 # Use flextable and officer to export an editable Word table matching the report format.
 
-cat("Section 8: Top 10 variants table\n")
+cat("Section 9: Top 10 variants table\n")
 format_p <- function(logP) {
   result <- rep(NA_character_, length(logP))
   ok <- is.finite(logP) & logP >= 0
@@ -534,21 +534,6 @@ save_as_docx(`Table 1. Top 10 associated variants` = ft,
 check_output("Top10_SNPs_with_Genes.docx")
 
 
-# ======================================================================
-# 10. Summary of results
-# ======================================================================
-# Summarise the QC counts, significant associations, lambda GC and strongest variant.
-# Calculate the significant variant percentage using the number of QC-passed variants.
-# Export Table 2 as an editable Word table using the same page margins as Table 1.
-
-# ======================================================================
-# 10. Summary of dataset characteristics and association results
-# ======================================================================
-# Combine exploratory statistics, QC results and association findings.
-# Report medians and quartiles to describe allele frequencies and effect sizes.
-# Include genomic inflation to assess deviation from expected test statistics.
-# Calculate all values directly from the analysis for reproducibility.
-# Export the summary as an editable Word table.
 
 # ======================================================================
 # 10. Summary of dataset characteristics and association results
@@ -557,6 +542,7 @@ check_output("Top10_SNPs_with_Genes.docx")
 # Separate dataset characteristics from QC and association results.
 # Report genomic inflation to assess deviation from expected test statistics.
 # Export the summary as an editable Word table.
+
 
 cat("\nSection 10: GWAS results summary\n")
 
@@ -614,10 +600,7 @@ print(analysis_summary)
 summary_table <- flextable(as.data.frame(analysis_summary))
 summary_table <- border_remove(summary_table)
 
-# Header formatting
-summary_table <- bg(summary_table, bg = "#243B53", part = "header")
-summary_table <- color(summary_table, color = "white", part = "header")
-summary_table <- bold(summary_table, part = "header")
+
 
 # Group related metrics under separate subheadings
 summary_table <- merge_at(summary_table, i = 1, j = 1:2)
@@ -642,16 +625,6 @@ summary_table <- add_footer_lines(
   )
 )
 
-# General formatting
-summary_table <- font(summary_table, fontname = "Arial", part = "all")
-summary_table <- fontsize(summary_table, size = 11, part = "all")
-summary_table <- align(summary_table, align = "left", part = "all")
-summary_table <- valign(summary_table, valign = "center", part = "all")
-summary_table <- padding(summary_table, padding = 3, part = "all")
-
-summary_table <- width(summary_table, j = "Metric", width = 4)
-summary_table <- width(summary_table, j = "Value", width = 3)
-summary_table <- set_table_properties(summary_table, layout = "fixed")
 
 # Export Table 2 without automatic heading numbering
 save_as_docx(
